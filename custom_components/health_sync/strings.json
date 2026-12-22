@@ -1,0 +1,18 @@
+{
+  "title": "Health Sync",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Create a private health profile",
+        "description": "Use a separate profile for each person. Administration and history require an HA administrator. Enter the public HTTPS address of this Home Assistant instance.",
+        "data": {
+          "name": "Profile name",
+          "external_url": "Home Assistant HTTPS address"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an HTTPS origin without a path, credentials or query parameters."
+    }
+  }
+}

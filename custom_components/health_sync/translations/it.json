@@ -1,0 +1,18 @@
+{
+  "title": "Health Sync",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Crea un profilo salute privato",
+        "description": "Usa un profilo separato per ogni persona. Amministrazione e storico richiedono un amministratore HA. Inserisci l’indirizzo HTTPS pubblico di questa istanza Home Assistant.",
+        "data": {
+          "name": "Nome profilo",
+          "external_url": "Indirizzo HTTPS Home Assistant"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Inserisci un indirizzo HTTPS senza percorso, credenziali o parametri."
+    }
+  }
+}

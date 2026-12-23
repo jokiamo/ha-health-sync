@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 import secrets
 from aiohttp import web
-from homeassistant.components import webhook
+from homeassistant.components import frontend, panel_custom, webhook
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import DOMAIN, UPDATE
@@ -21,6 +21,7 @@ MAX_BYTES = 75000
 async def async_setup(hass, config):
     hass.data.setdefault(DOMAIN, {})
     hass.http.register_view(ProfileView(hass))
+    hass.http.register_view(ProfilesView(hass))
     await hass.http.async_register_static_paths([StaticPathConfig(
         "/health_sync/health-sync-card.js", str(Path(__file__).with_name("health-sync-card.js")), False)])
     return True
@@ -70,6 +71,7 @@ async def async_setup_entry(hass, entry):
         webhook.async_unregister(hass, webhook_id)
         hass.data[DOMAIN].pop(entry.entry_id, None)
         raise
+    await ensure_panel(hass)
     entry.async_on_unload(entry.add_update_listener(_reload))
     return True
 
@@ -83,7 +85,54 @@ async def async_unload_entry(hass, entry):
         return False
     webhook.async_unregister(hass, entry.data["webhook_id"] + "-ack")
     hass.data[DOMAIN].pop(entry.entry_id, None)
+    if not hass.data[DOMAIN]:
+        path = hass.data.pop(PANEL_KEY, None)
+        if path and hass.data.get(frontend.DATA_PANELS, {}).get(path[0]) is path[1]:
+            frontend.async_remove_panel(hass, path[0])
     return True
+
+
+PANEL_KEY = "health_sync_sidebar"
+
+
+async def ensure_panel(hass):
+    if PANEL_KEY in hass.data:
+        return
+    panels = hass.data.get(frontend.DATA_PANELS, {})
+    for path in ("health-sync", "health-sync-family"):
+        if path in panels:
+            continue
+        try:
+            await panel_custom.async_register_panel(
+                hass, path, "health-sync-panel", sidebar_title="Health Sync",
+                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b1",
+                embed_iframe=False, require_admin=False)
+            hass.data[PANEL_KEY] = (path, hass.data[frontend.DATA_PANELS][path])
+        except Exception:
+            _LOGGER.exception("Health Sync sidebar unavailable")
+        return
+    _LOGGER.warning("Health Sync sidebar paths already in use")
+
+
+class ProfilesView(HomeAssistantView):
+    url = "/api/health_sync/profiles"
+    name = "api:health_sync:profiles"
+    requires_auth = True
+
+    def __init__(self, hass):
+        self.hass = hass
+
+    async def get(self, request):
+        user = request["hass_user"]
+        rows = []
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if entry.entry_id not in self.hass.data[DOMAIN]:
+                continue
+            owner = user.id == entry.data.get("owner_id")
+            if user.is_admin or owner or entry.data.get("shares", {}).get(user.id):
+                rows.append({"entry_id": entry.entry_id, "title": entry.title,
+                             "shared": not (owner or user.is_admin)})
+        return web.json_response(rows, headers={"Cache-Control": "no-store, private"})
 
 
 class ProfileView(HomeAssistantView):

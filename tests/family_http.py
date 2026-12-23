@@ -56,6 +56,15 @@ async def exercise(hass, session):
                 assert result["committed"] and result["batch_id"] == data["batch_id"]
                 assert result.get("duplicate", False) == duplicate
 
+    async def profiles(user):
+        async with session.get(ROOT + "/api/health_sync/profiles", headers=headers[user]) as r:
+            assert r.status == 200 and "no-store" in r.headers["Cache-Control"]
+            return await r.json()
+
+    assert hass.data["health_sync_sidebar"][1].sidebar_title == "Health Sync"
+    assert await profiles("guest") == []
+    assert len(await profiles("admin")) == 2
+    assert await profiles("beta") == [dict(entry_id=entries["beta"], title="beta", shared=False)]
     await api(None, "alpha", "history", 401)
     await api("alpha", "alpha", "qr")
     await asyncio.gather(ingest("alpha", "apple_health", 4100), ingest("beta", "health_connect", 7200))
@@ -69,6 +78,7 @@ async def exercise(hass, session):
     await api("alpha", "alpha", "sharing", body=grant)
     await hass.async_block_till_done()
     await hass.config_entries.async_reload(entries["alpha"])
+    assert dict(entry_id=entries["alpha"], title="alpha", shared=True) in await profiles("beta")
     result = await api("beta", "alpha", "history")
     assert result["records"] == [dict(metric="steps", date="2026-03-21", value=4100)]
     await api("guest", "alpha", "history", 403)
@@ -78,6 +88,7 @@ async def exercise(hass, session):
     await api("alpha", "alpha", "sharing", body={**grant, "metrics":[]})
     await hass.async_block_till_done()
     await api("beta", "alpha", "history", 403)
+    assert len(await profiles("beta")) == 1
     print("PASS latest-only sharing, reload, third-party denial, revocation")
 
     old = await api("alpha", "alpha", "pairing")
@@ -99,6 +110,9 @@ async def exercise(hass, session):
     await ingest("alpha","apple_health",4200)
     assert any(r["value"] == 4200 for r in (await api("alpha","alpha","history"))["records"])
     assert any(r["value"] == 7200 for r in (await api("beta","beta","history"))["records"])
+    for entry_id in entries.values():
+        assert await hass.config_entries.async_unload(entry_id)
+    assert "health_sync_sidebar" not in hass.data
     print("PASS revoked QR cannot write, new QR works, second profile unaffected")
 
 

@@ -1,6 +1,7 @@
 {
   "domain": "health_sync",
   "name": "Health Sync",
+  "after_dependencies": ["frontend"],
   "codeowners": ["@jokiamo"],
   "config_flow": true,
   "dependencies": ["http", "webhook"],
@@ -8,5 +9,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/jokiamo/ha-health-sync/issues",
   "requirements": ["qrcode[pil]==8.2"],
-  "version": "0.1.0"
+  "version": "0.2.0b1"
 }

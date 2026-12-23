@@ -167,3 +167,78 @@ class HealthSyncCard extends HTMLElement {
   getCardSize() { return 8; }
 }
 if (!customElements.get("health-sync-card")) customElements.define("health-sync-card", HealthSyncCard);
+
+// HA loads the same module directly for the sidebar, without Lovelace resources.
+class HealthSyncPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({mode:"open"});
+    this.shadowRoot.innerHTML = `<style>
+      :host{display:block;height:100%;overflow:auto;background:var(--primary-background-color);color:var(--primary-text-color)}
+      header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#071e42;color:white}
+      h1{font-size:20px;margin:0;flex:1}button{background:none;color:inherit;border:none;cursor:pointer;width:44px;height:44px}
+      main,p{max-width:1120px;margin:16px auto;padding:0 12px}health-sync-card{margin-bottom:20px}
+      ha-icon[icon="mdi:heart-pulse"]{color:#47eeff}
+    </style><header><button id="menu" aria-label="Menu"><ha-icon icon="mdi:menu"></ha-icon></button>
+      <ha-icon icon="mdi:heart-pulse"></ha-icon><h1>Health Sync</h1>
+      <button id="refresh"><ha-icon icon="mdi:refresh"></ha-icon></button></header>
+      <p role="status"></p><main></main>`;
+    this.main = this.shadowRoot.querySelector("main");
+    this.message = this.shadowRoot.querySelector("p");
+    this.shadowRoot.querySelector("#menu").onclick = () => this.dispatchEvent(
+      new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));
+    this.shadowRoot.querySelector("#refresh").onclick = () => this.refresh(true);
+    this.serial = 0;
+  }
+  connectedCallback() {
+    this.refresh();
+    this.timer = setInterval(() => this.refresh(), 30000);
+  }
+  disconnectedCallback() {
+    clearInterval(this.timer);
+    this.reset();
+  }
+  reset() {
+    this.serial++;
+    this.main.replaceChildren();
+    this.message.textContent = "";
+    this.signature = null;
+  }
+  set hass(value) {
+    const changed = this.account !== value.user?.id || this.lang !== value.language;
+    this.account = value.user?.id;
+    this.lang = value.language;
+    this.context = value;
+    if (changed) {
+      this.reset();
+      this.refresh();
+    } else for (const card of this.main.children) card.hass = value;
+  }
+  async refresh(force=false) {
+    if (!this.account || !this.isConnected) return;
+    const serial = ++this.serial;
+    const it = this.lang?.startsWith("it");
+    this.shadowRoot.querySelector("#refresh").ariaLabel = it ? "Aggiorna" : "Refresh";
+    try {
+      const profiles = await this.context.callApi("GET","health_sync/profiles");
+      if (serial !== this.serial) return;
+      const signature = JSON.stringify(profiles);
+      if (!force && signature === this.signature) return;
+      const cards = profiles.map(profile => {
+        const card = document.createElement("health-sync-card");
+        card.setConfig({entry_id:profile.entry_id, title:profile.title +
+          (profile.shared ? (it ? " · Condiviso" : " · Shared") : "")});
+        card.hass = this.context;
+        return card;
+      });
+      this.main.replaceChildren(...cards);
+      this.signature = signature;
+      this.message.textContent = cards.length ? "" : (it ? "Nessun profilo disponibile per questo account." : "No profiles available for this account.");
+    } catch {
+      if (serial !== this.serial) return;
+      this.reset();
+      this.message.textContent = it ? "Profili non disponibili. Riprova." : "Profiles unavailable. Try again.";
+    }
+  }
+}
+if (!customElements.get("health-sync-panel")) customElements.define("health-sync-panel", HealthSyncPanel);

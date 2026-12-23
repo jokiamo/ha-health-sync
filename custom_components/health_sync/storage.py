@@ -21,7 +21,7 @@ META = {'source', 'sync_id', 'batch_id', 'batch_index', 'batch_total', 'final_ba
 
 
 def validate(payload):
-    if not isinstance(payload, dict) or payload.get('source') != 'apple_health':
+    if not isinstance(payload, dict) or payload.get('source') not in ('apple_health', 'health_connect'):
         raise ValueError('Invalid source')
     if set(payload) - META - METRICS.keys():
         raise ValueError('Unknown metric')

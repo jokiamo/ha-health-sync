@@ -10,7 +10,8 @@ from homeassistant.components import webhook
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import DOMAIN, UPDATE
-from .storage import Store
+from .storage import METRICS, Store
+from .config_flow import people
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor"]
@@ -86,7 +87,7 @@ async def async_unload_entry(hass, entry):
 
 
 class ProfileView(HomeAssistantView):
-    """Administration only. Tokens and medical history never appear in diagnostics."""
+    """Profile access controlled by authenticated account. Tokens and medical history never appear in diagnostics."""
     url = "/api/health_sync/{entry_id}/{action}"
     name = "api:health_sync:profile"
     requires_auth = True
@@ -94,17 +95,28 @@ class ProfileView(HomeAssistantView):
     def __init__(self, hass):
         self.hass = hass
 
-    def profile(self, request, entry_id):
-        if not request["hass_user"].is_admin:
-            raise web.HTTPForbidden()
+    def profile(self, request, entry_id, action):
+        user = request["hass_user"]
         entry = self.hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN or entry_id not in self.hass.data[DOMAIN]:
             raise web.HTTPNotFound()
+        uid = getattr(user, "id", None)
+        owner = uid and uid == entry.data.get("owner_id")
+        if not user.is_admin and not (owner and action in ("history", "qr", "pairing", "export", "sharing")):
+            if action != "history" or not uid or not entry.data.get("shares", {}).get(uid):
+                raise web.HTTPForbidden()
         return entry, self.hass.data[DOMAIN][entry_id]
 
     async def get(self, request, entry_id, action):
-        entry, state = self.profile(request, entry_id)
+        entry, state = self.profile(request, entry_id, action)
         headers = {"Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff"}
+        user = request["hass_user"]
+        uid = getattr(user, "id", None)
+        owner = bool(uid and uid == entry.data.get("owner_id"))
+        if action == "sharing" and owner:
+            linked = await people(self.hass)
+            return web.json_response({"people": {k: v for k, v in linked.items() if v != uid},
+                                      "shares": entry.data.get("shares", {}), "metrics": list(METRICS)}, headers=headers)
         if action == "pairing":
             endpoint = entry.data["external_url"] + "/api/webhook/" + entry.data["webhook_id"]
             return web.json_response({"endpoint": endpoint}, headers=headers)
@@ -119,12 +131,35 @@ class ProfileView(HomeAssistantView):
             return web.Response(body=png, content_type="image/png", headers=headers)
         if action in ("history", "export"):
             async with state["lock"]:
+                if not owner and not user.is_admin:
+                    allowed = entry.data.get("shares", {}).get(uid, [])
+                    rows = [dict(metric=k, **v) for k, v in state["latest"].items() if k in allowed]
+                    return web.json_response({"records": rows, "shared": True, "units": METRICS}, headers=headers)
                 rows = await self.hass.async_add_executor_job(state["store"].export)
-            return web.json_response({"schema": 1, "records": rows}, headers=headers)
+            return web.json_response({"schema": 1, "records": rows, "owner": owner, "admin": user.is_admin, "units": METRICS}, headers=headers)
         raise web.HTTPNotFound()
 
     async def post(self, request, entry_id, action):
-        entry, state = self.profile(request, entry_id)
+        entry, state = self.profile(request, entry_id, action)
+        if action == "sharing":
+            uid = request["hass_user"].id
+            if not uid or uid != entry.data.get("owner_id"):
+                raise web.HTTPForbidden()
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise web.HTTPBadRequest()
+            target, metrics = body.get("user"), body.get("metrics")
+            if not isinstance(target, str) or not target or target == uid or not isinstance(metrics, list) or not all(isinstance(m, str) and m in METRICS for m in metrics):
+                raise web.HTTPBadRequest()
+            if metrics and target not in (await people(self.hass)).values():
+                raise web.HTTPBadRequest()
+            shares = dict(entry.data.get("shares", {}))
+            if metrics:
+                shares[target] = sorted(set(metrics))
+            else:
+                shares.pop(target, None)
+            self.hass.config_entries.async_update_entry(entry, data={**entry.data, "shares": shares})
+            return web.json_response({"saved": True}, headers={"Cache-Control": "no-store"})
         if action == "revoke":
             # Unregister first, so the former token is invalid before the response.
             webhook.async_unregister(self.hass, entry.data["webhook_id"] + "-ack")
@@ -143,7 +178,9 @@ class ProfileView(HomeAssistantView):
         raise web.HTTPNotFound()
 
     async def delete(self, request, entry_id, action):
-        entry, state = self.profile(request, entry_id)
+        entry, state = self.profile(request, entry_id, action)
+        if not request["hass_user"].is_admin:
+            raise web.HTTPForbidden()
         if action != "data" or request.headers.get("X-Health-Sync-Confirm") != entry_id:
             raise web.HTTPBadRequest()
         async with state["lock"]:

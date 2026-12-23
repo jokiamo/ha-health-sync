@@ -1,18 +1,46 @@
 class HealthSyncCard extends HTMLElement {
+  connectedCallback() {
+    clearInterval(this.refreshTimer);
+    this.refreshTimer = setInterval(() => {
+      if (this.access?.shared && this.isConnected) this.load();
+    }, 30000);
+    if (this.loaded && this.access?.shared) this.load();
+  }
+  disconnectedCallback() {
+    clearInterval(this.refreshTimer);
+    if (this.access?.shared) {
+      this.version++;
+      this.rows = []; this.access = {}; this.loaded = false;
+      this.shadowRoot.replaceChildren();
+    }
+  }
   setConfig(config) {
     if (!/^[A-Za-z0-9_-]+$/.test(config.entry_id || "")) throw new Error("Health Sync: entry_id required");
+    this.version = (this.version || 0) + 1; this.access = {};
+    this.shadowRoot?.replaceChildren();
     this.config = config; this.days = 30; this.rows = []; this.loaded = false;
     if (!this.shadowRoot) this.attachShadow({mode: "open"});
   }
   set hass(hass) {
+    if (this._hass?.user?.id !== hass.user?.id) {
+      this.setConfig(this.config);
+    }
     this._hass = hass;
     if (!this.loaded) { this.loaded = true; this.load(); }
   }
   text(it, en) { return this._hass.language.startsWith("it") ? it : en; }
   async api(method, action, data) { return this._hass.callApi(method, `health_sync/${this.config.entry_id}/${action}`, data); }
   async load() {
-    try { this.rows = (await this.api("GET", "history")).records; this.error = ""; }
-    catch { this.error = this.text("Accesso riservato agli amministratori; verifica il profilo.", "Administrator access required; check the profile."); }
+    const version = ++this.version;
+    try {
+      const result = await this.api("GET", "history");
+      if (version !== this.version) return;
+      this.access = result; this.rows = result.records; this.error = "";
+    } catch {
+      if (version !== this.version) return;
+      this.rows = []; this.access = {};
+      this.error = this.text("Profilo non disponibile o accesso negato.", "Profile unavailable or access denied.");
+    }
     this.draw();
   }
   button(parent, label, action) {
@@ -21,7 +49,9 @@ class HealthSyncCard extends HTMLElement {
     parent.append(b);
   }
   async pairing() {
+    const version = this.version;
     const response = await this._hass.fetchWithAuth(`/api/health_sync/${this.config.entry_id}/qr`);
+    if (version !== this.version) return;
     if (!response.ok) throw new Error("QR unavailable");
     const objectURL = URL.createObjectURL(await response.blob());
     const dialog = document.createElement("dialog"); const img = document.createElement("img");
@@ -29,6 +59,44 @@ class HealthSyncCard extends HTMLElement {
     img.src = objectURL; img.alt = this.text("QR di associazione privata", "Private pairing QR"); img.style.maxWidth = "100%";
     dialog.append(p, img); this.button(dialog, this.text("Chiudi", "Close"), () => dialog.close());
     dialog.addEventListener("close", () => { URL.revokeObjectURL(objectURL); dialog.remove(); }, {once: true});
+    this.shadowRoot.append(dialog); dialog.showModal();
+  }
+  async sharing() {
+    const version = this.version;
+    const {people, shares, metrics} = await this.api("GET", "sharing");
+    if (version !== this.version) return;
+    const dialog = document.createElement("dialog");
+    const title = document.createElement("h3");
+    title.textContent = this.text("Condividi gli ultimi valori", "Share latest values");
+    const select = document.createElement("select");
+    select.add(new Option(this.text("Scegli una persona", "Choose a person"), ""));
+    for (const [person, id] of Object.entries(people)) select.add(new Option(person, id));
+    for (const id of Object.keys(shares)) {
+      if (!Object.values(people).includes(id)) select.add(new Option(this.text("Revoca account ", "Revoke account ") + id.slice(-6), id));
+    }
+    const list = document.createElement("div");
+    select.onchange = () => {
+      list.replaceChildren();
+      if (!select.value) return;
+      for (const metric of metrics) {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox"; box.value = metric;
+        box.checked = shares[select.value]?.includes(metric) || false;
+        label.append(box, metric.replaceAll("_"," ")); list.append(label, document.createElement("br"));
+      }
+    };
+    dialog.append(title, select, list);
+    const save = async revoke => {
+      if (!select.value || version !== this.version) return;
+      const chosen = revoke ? [] : [...list.querySelectorAll(":checked")].map(b => b.value);
+      if (!confirm(select.selectedOptions[0].text + " • " + (chosen.join(", ") || this.text("Revoca", "Revoke")))) return;
+      await this.api("POST","sharing",{user:select.value,metrics:chosen}); dialog.close();
+    };
+    this.button(dialog,this.text("Salva","Save"),()=>save(false));
+    this.button(dialog,this.text("Revoca","Revoke"),()=>save(true));
+    this.button(dialog,this.text("Chiudi","Close"),()=>dialog.close());
+    dialog.onclose = () => dialog.remove();
     this.shadowRoot.append(dialog); dialog.showModal();
   }
   async exportData() {
@@ -49,17 +117,24 @@ class HealthSyncCard extends HTMLElement {
     [7,30,90,365].forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = `${n} ${this.text("giorni", "days")}`; o.selected = n === this.days; select.append(o); });
     select.onchange = () => { this.days = Number(select.value); this.draw(); }; nav.append(select);
     this.button(nav, this.text("Aggiorna", "Refresh"), () => this.load());
-    this.button(nav, this.text("Associa iPhone", "Pair iPhone"), () => this.pairing());
+    if (this.access.owner) this.button(nav, this.text("Famiglia", "Family"), () => this.sharing());
+    if (this.access.admin || this.access.owner) this.button(nav, this.text("Associa dispositivo", "Pair device"), () => this.pairing());
     const start = new Date(); start.setDate(start.getDate() - this.days + 1);
     const boundary = `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,"0")}-${String(start.getDate()).padStart(2,"0")}`;
+    if (this.access.shared) select.remove();
+    this.shadowRoot.querySelector("h2").textContent = this.config.title || "Health Sync";
     const metrics = [...new Set(this.rows.map(r => r.metric))].sort();
     for (const metric of metrics) {
-      const rows = this.rows.filter(r => r.metric === metric && r.date >= boundary);
+      const rows = this.rows.filter(r => r.metric === metric && (this.access.shared || r.date >= boundary));
       if (!rows.length) continue;
       const tile = document.createElement("section"); tile.className = "metric";
       const title = document.createElement("h3"); title.textContent = metric.replaceAll("_", " ");
-      const last = rows[rows.length-1]; const value = document.createElement("div"); value.className = "value"; value.textContent = new Intl.NumberFormat(this._hass.language, {maximumFractionDigits:2}).format(last.value);
+      const last = rows[rows.length-1]; const value = document.createElement("div"); value.className = "value"; value.textContent = new Intl.NumberFormat(this._hass.language, {maximumFractionDigits:2}).format(last.value) + " " + (this.access.units?.[metric] || "");
       const date = document.createElement("small"); date.textContent = `${last.date} · ${rows.length}/${this.days} ${this.text("giorni", "days")}`;
+      if (this.access.shared) {
+        date.textContent = last.date;
+        tile.append(title, value, date); this.shadowRoot.querySelector(".grid").append(tile); continue;
+      }
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 180 80"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${title.textContent}: ${value.textContent}, ${last.date}`);
       const low = Math.min(...rows.map(r => r.value)), high = Math.max(...rows.map(r => r.value));
       const firstDay = Date.parse(rows[0].date), span = Date.parse(last.date)-firstDay || 86400000;
@@ -67,6 +142,11 @@ class HealthSyncCard extends HTMLElement {
       path.setAttribute("d", rows.map((r,i) => `${i === 0 || Date.parse(r.date)-Date.parse(rows[i-1].date)>86400000 ? "M" : "L"}${5+(Date.parse(r.date)-firstDay)*170/span},${70-(r.value-low)*60/(high-low||1)}`).join(" "));
       path.setAttribute("fill", "none"); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "2"); svg.append(path);
       tile.append(title, value, date, svg); this.shadowRoot.querySelector(".grid").append(tile);
+    }
+    if (!this.access.admin) {
+      this.shadowRoot.querySelector("details").remove();
+      if (this.access.owner) this.button(nav,this.text("Esporta dati","Export data"),()=>this.exportData());
+      return;
     }
     const admin = this.shadowRoot.querySelector(".admin");
     this.shadowRoot.querySelector("summary").textContent = this.text("Amministrazione del profilo", "Profile administration");

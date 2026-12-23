@@ -15,20 +15,32 @@ def valid_url(value):
         return False
 
 
+async def people(hass):
+    users = {u.id for u in await hass.auth.async_get_users()
+             if u.is_active and not u.system_generated}
+    return {s.entity_id: s.attributes["user_id"] for s in hass.states.async_all("person")
+            if s.attributes.get("user_id") in users}
+
+
 class HealthSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
         errors = {}
+        linked = await people(self.hass)
         if user_input is not None:
             if not valid_url(user_input["external_url"]):
                 errors["external_url"] = "invalid_url"
+            elif "person" in user_input and user_input["person"] not in linked:
+                errors["person"] = "invalid_person"
             else:
                 return self.async_create_entry(title=user_input["name"], data={
-                    **user_input, "external_url": user_input["external_url"].rstrip("/"),
+                    "name": user_input["name"], "person": user_input.get("person"),
+                    "owner_id": linked.get(user_input.get("person")), "external_url": user_input["external_url"].rstrip("/"),
                     "webhook_id": secrets.token_urlsafe(32),
                 })
         return self.async_show_form(step_id="user", data_schema=vol.Schema({
             vol.Required("name", default="Health Sync"): str,
             vol.Required("external_url"): str,
+            **({vol.Optional("person"): vol.In(sorted(linked))} if linked else {}),
         }), errors=errors)

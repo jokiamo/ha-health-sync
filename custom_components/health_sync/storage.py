@@ -21,7 +21,7 @@ META = {'source', 'sync_id', 'batch_id', 'batch_index', 'batch_total', 'final_ba
 
 
 def validate(payload):
-    if not isinstance(payload, dict) or payload.get('source') != 'apple_health':
+    if not isinstance(payload, dict) or payload.get('source') not in ('apple_health', 'health_connect'):
         raise ValueError('Invalid source')
     if set(payload) - META - METRICS.keys():
         raise ValueError('Unknown metric')
@@ -52,6 +52,13 @@ def validate(payload):
                     raise ValueError('Invalid measurement')
             if metric == 'steps' and value > 1000000:
                 raise ValueError('Invalid steps')
+            # HealthKit averages may cross an extremum by a few floating-point ULPs.
+            if low is not None and high is not None and low > high:
+                raise ValueError('Invalid measurement range')
+            if low is not None and value < low and math.isclose(value, low, rel_tol=1e-12):
+                value = low
+            if high is not None and value > high and math.isclose(value, high, rel_tol=1e-12):
+                value = high
             if low is not None and low > value or high is not None and high < value:
                 raise ValueError('Invalid measurement range')
             normalized.append((metric, day, value, low, high))

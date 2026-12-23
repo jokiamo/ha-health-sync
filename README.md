@@ -11,19 +11,37 @@ The minimum version is a compatibility target; real HA OS/Container testing is s
 - HACS: add `https://github.com/jokiamo/ha-health-sync` as a **custom repository**, category Integration, install and restart HA. This is not a listing in HACS's default catalog.
 - Manual: copy `custom_components/health_sync` into your HA `config/custom_components`, then restart.
 - Settings → Devices & services → Add integration → **Health Sync**. Enter a profile name and your own HA HTTPS origin. Use a separate profile per person.
-- Add dashboard resource `/health_sync/health-sync-card.js`, type JavaScript module.
-- Find the integration's entry ID in the integration detail URL, then add a manual dashboard card:
+- Open **Health Sync** in the sidebar and choose **Pair device**. No YAML, entry ID or resource registration is needed. The panel loads the card directly and checks for visible profiles every 30 seconds. Refresh the browser after the first installation if needed.
+- **Italiano** — Apri Health Sync nel menu laterale e premi **Associa dispositivo** nel profilo corretto. La scheda si carica automaticamente. I nuovi profili autorizzati compaiono entro 30 secondi o premendo Aggiorna. Il QR rimane nascosto fino alla richiesta. Gli amministratori vedono tutti i profili.
 
-```yaml
-type: custom:health-sync-card
-entry_id: YOUR_CONFIG_ENTRY_ID
-```
-
-The card uses the HA theme. Choose **Pair iPhone / Associa iPhone**, then scan or import the QR in the iOS app and save the connection. The app appends `-ack` to the webhook URL. Keep the QR private: possession permits writes to that profile. No Apple health data is returned by that webhook.
+The card uses the HA theme. Choose **Pair device / Associa dispositivo**, then scan or import the QR in the iOS app and save the connection. The app appends `-ack` to the webhook URL. Keep the QR private: possession permits writes to that profile. No Apple health data is returned by that webhook.
 
 ## Privacy and access
 
-Pairing, history, export, deletion and revocation require an authenticated **HA administrator**. Profiles have separate SQLite databases and webhook tokens. This preview does **not** yet provide per-user access for non-administrator household members; administrators can access all profiles. Per-device tokens/revocation are not yet implemented: revocation invalidates every device in the selected profile.
+Administrators can access all profiles, import, delete and revoke pairing. The optional profile owner can read and export their own history, pair a device and share selected latest values. A pairing token allows writes to the whole profile. Revoking pairing invalidates every linked device. Sharing is separate from pairing.
+
+### Family / Famiglia
+
+Create one profile per person. Select a person linked to an active HA account at creation. The account ID is fixed, so reassigning a person never transfers medical history. Unassigned and existing profiles stay admin-only. Use a new profile for a new owner. Only the owner can select **Family**, choose a recipient and metrics, and save or revoke. A recipient can copy or retain values already seen. Revocation stops subsequent reads, and an open shared card refreshes every 30 seconds.
+
+Crea un profilo per ogni persona e seleziona la persona collegata al suo account HA. Il collegamento resta con lo stesso account anche se la persona cambia. Gli amministratori mantengono accesso completo. I vecchi profili restano riservati agli amministratori. Dal proprio account apri **Famiglia**, scegli il destinatario, seleziona le metriche e salva. La condivisione è disattivata inizialmente. **Revoca** blocca le letture successive, senza cancellare copie già salvate. Non abilitare i sensori per condividere dati privati.
+
+Optional manual Lovelace layout only: add the JavaScript module `/health_sync/health-sync-card.js` as a dashboard resource and use one card per profile on a grid. Use neutral titles if the dashboard configuration is visible to other users.
+
+```yaml
+type: grid
+columns: 2
+square: false
+cards:
+  - type: custom:health-sync-card
+    entry_id: REPLACE_FIRST_ENTRY_ID
+    title: Profilo A
+  - type: custom:health-sync-card
+    entry_id: REPLACE_SECOND_ENTRY_ID
+    title: Profilo B
+```
+
+Android preview clients can send `health_connect` batches using the same ACK contract. Use a separate test profile. The latest write for the same metric and day replaces the earlier value, so do not mix iOS and Android sources in one profile.
 
 Optional metric sensors are disabled by default. Enabling them exposes their values through HA states and potentially Recorder, dashboards, automations and other installed integrations. Configure your HA permissions, Recorder exclusions and backups accordingly. Removing an integration entry preserves its database; use the card's explicit delete operation before removal if you want to delete that profile's data. Exports and backups must be deleted separately.
 

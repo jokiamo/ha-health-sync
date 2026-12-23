@@ -48,6 +48,7 @@ async def async_setup_entry(hass, entry):
             payload = json.loads(raw)
             async with state["lock"]:
                 result, complete = await hass.async_add_executor_job(store.ingest, payload)
+                state.pop("rejection", None)
                 # The durable commit has succeeded. Secondary effects must not change its ACK.
                 try:
                     state["latest"] = await hass.async_add_executor_job(store.latest)
@@ -57,7 +58,16 @@ async def async_setup_entry(hass, entry):
                 except Exception:
                     _LOGGER.warning("Health Sync post-commit update failed")
             return web.json_response(result, headers=headers)
-        except (ValueError, KeyError, TypeError, OverflowError):
+        except (ValueError, KeyError, TypeError, OverflowError, AttributeError) as exc:
+            # Never log payload, exception text, URL or identifiers.
+            reasons = {"Invalid measurement range": "range", "Invalid or duplicate date": "date",
+                       "Invalid measurement": "number", "Invalid steps": "count",
+                       "Batch ID conflict": "id_conflict", "Batch index conflict": "index_conflict",
+                       "Unknown metric": "schema", "Empty batch": "empty"}
+            reason = reasons.get(str(exc), "format")
+            if state.get("rejection") != reason:
+                _LOGGER.warning("Health Sync batch rejected (%s)", reason)
+                state["rejection"] = reason
             return web.json_response({"committed": False}, status=400, headers=headers)
         except Exception:
             _LOGGER.error("Health Sync storage unavailable; batch retained by client")
@@ -105,7 +115,7 @@ async def ensure_panel(hass):
         try:
             await panel_custom.async_register_panel(
                 hass, path, "health-sync-panel", sidebar_title="Health Sync",
-                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b1",
+                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b2",
                 embed_iframe=False, require_admin=False)
             hass.data[PANEL_KEY] = (path, hass.data[frontend.DATA_PANELS][path])
         except Exception:

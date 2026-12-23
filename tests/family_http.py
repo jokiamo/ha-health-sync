@@ -110,6 +110,26 @@ async def exercise(hass, session):
     await ingest("alpha","apple_health",4200)
     assert any(r["value"] == 4200 for r in (await api("alpha","alpha","history"))["records"])
     assert any(r["value"] == 7200 for r in (await api("beta","beta","history"))["records"])
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+    entry = hass.config_entries.async_get_entry(entries["alpha"])
+    registry = dr.async_get(hass)
+    def sensors():
+        return {r.entity_id for r in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+    original = sensors()
+    assert len(original) == 21
+    hass.config_entries.async_update_entry(entry, title="Health Sync")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    device = registry.async_get_device(identifiers={("health_sync", entry.entry_id)})
+    assert device.name == entry.title == "Health Sync – alpha", (device.name, entry.title)
+    registry.async_update_device(device.id, name_by_user="Custom")
+    hass.states.async_set("person.alpha", "home", {"user_id": entry.data["owner_id"], "friendly_name": "Alex"})
+    await hass.async_block_till_done()
+    assert entry.title == registry.async_get(device.id).name == "Health Sync – Alex"
+    assert registry.async_get(device.id).name_by_user == "Custom"
+    assert (await profiles("alpha"))[0]["title"] == "Alex"
+    assert sensors() == original
+    assert await api("alpha", "alpha", "pairing") == current
+    print("PASS automatic naming, device override, stable sensors and pairing")
     for entry_id in entries.values():
         assert await hass.config_entries.async_unload(entry_id)
     assert "health_sync_sidebar" not in hass.data

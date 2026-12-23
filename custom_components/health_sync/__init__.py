@@ -8,6 +8,9 @@ import secrets
 from aiohttp import web
 from homeassistant.components import frontend, panel_custom, webhook
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
+from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import DOMAIN, UPDATE
 from .storage import METRICS, Store
@@ -27,7 +30,38 @@ async def async_setup(hass, config):
     return True
 
 
+def _track_profile_name(hass, entry):
+    """Keep default names in sync even when person loads after the sensors."""
+    person = entry.data.get("person")
+    if not person or not entry.data.get("owner_id"):
+        return
+
+    @callback
+    def update_name(event=None):
+        if entry.title != entry.data.get("auto_title", "Health Sync"):
+            return
+        state = hass.states.get(person)
+        if state is None:
+            return
+        title = "Health Sync"
+        if state.attributes.get("user_id") == entry.data["owner_id"]:
+            title += " – " + state.name
+        if entry.title == title:
+            return
+        hass.config_entries.async_update_entry(
+            entry, title=title, data={**entry.data, "auto_title": title}
+        )
+        registry = dr.async_get(hass)
+        device = registry.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+        if device:
+            registry.async_update_device(device.id, name=title)
+
+    entry.async_on_unload(async_track_state_change_event(hass, [person], update_name))
+    update_name()
+
+
 async def async_setup_entry(hass, entry):
+    _track_profile_name(hass, entry)
     store = await hass.async_add_executor_job(Store, hass.config.path(".storage", DOMAIN, entry.entry_id + ".sqlite3"))
     state = {"store": store, "lock": asyncio.Lock(), "latest": await hass.async_add_executor_job(store.latest)}
     hass.data[DOMAIN][entry.entry_id] = state
@@ -141,11 +175,8 @@ class ProfilesView(HomeAssistantView):
             owner = user.id == entry.data.get("owner_id")
             if user.is_admin or owner or entry.data.get("shares", {}).get(user.id):
                 title = entry.title
-                person = entry.data.get("person")
-                if title == "Health Sync" and person and entry.data.get("owner_id"):
-                    state = self.hass.states.get(person)
-                    if state and state.attributes.get("user_id") == entry.data["owner_id"]:
-                        title = state.attributes.get("friendly_name") or state.name
+                if title == entry.data.get("auto_title"):
+                    title = title.removeprefix("Health Sync – ")
                 rows.append({"entry_id": entry.entry_id, "title": title,
                              "shared": not (owner or user.is_admin)})
         return web.json_response(rows, headers={"Cache-Control": "no-store, private"})

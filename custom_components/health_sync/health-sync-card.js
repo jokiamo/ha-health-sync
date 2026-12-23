@@ -1,7 +1,8 @@
 class HealthSyncCard extends HTMLElement {
   setConfig(config) {
     if (!/^[A-Za-z0-9_-]+$/.test(config.entry_id || "")) throw new Error("Health Sync: entry_id required");
-    this.config = config; this.days = 30; this.rows = []; this.attachShadow({mode: "open"});
+    this.config = config; this.days = 30; this.rows = []; this.loaded = false;
+    if (!this.shadowRoot) this.attachShadow({mode: "open"});
   }
   set hass(hass) {
     this._hass = hass;

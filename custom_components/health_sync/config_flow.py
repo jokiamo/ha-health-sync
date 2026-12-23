@@ -7,8 +7,12 @@ from .const import DOMAIN
 
 
 def valid_url(value):
-    url = urlsplit(value)
-    return url.scheme == "https" and url.hostname and not url.username and not url.password and not url.query and not url.fragment and url.path in ("", "/")
+    try:
+        url = urlsplit(value)
+        port = url.port
+        return bool(url.scheme == "https" and url.hostname and not url.username and not url.password and not url.query and not url.fragment and url.path in ("", "/") and (port is None or 1 <= port <= 65535))
+    except ValueError:
+        return False
 
 
 class HealthSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):

@@ -149,7 +149,7 @@ async def ensure_panel(hass):
         try:
             await panel_custom.async_register_panel(
                 hass, path, "health-sync-panel", sidebar_title="Health Sync",
-                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b3",
+                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b5",
                 embed_iframe=False, require_admin=False)
             hass.data[PANEL_KEY] = (path, hass.data[frontend.DATA_PANELS][path])
         except Exception:

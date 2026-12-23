@@ -89,36 +89,110 @@ class HealthSyncCard extends HTMLElement {
     const {people, shares, metrics} = await this.api("GET", "sharing");
     if (version !== this.version) return;
     const dialog = document.createElement("dialog");
-    const title = document.createElement("h3");
-    title.textContent = this.text("Condividi gli ultimi valori", "Share latest values");
-    const select = document.createElement("select");
-    select.add(new Option(this.text("Scegli una persona", "Choose a person"), ""));
-    for (const [person, id] of Object.entries(people)) select.add(new Option(person, id));
+    if (!this.isConnected) return;
+    dialog.className = "family";
+    dialog.setAttribute("aria-label", this.text("Famiglia", "Family"));
+    const add = (parent, tag, text = "") => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      parent.append(node);
+      return node;
+    };
+    const t = this.text.bind(this);
+    const label = key => healthLabels[key] ? t(...healthLabels[key]) : key;
+    const contacts = Object.entries(people).map(([entity, id]) => {
+      const attrs = this._hass.states?.[entity]?.attributes;
+      const valid = attrs && (!attrs.user_id || attrs.user_id === id);
+      const fallback = entity.slice(7).replaceAll("_", " ");
+      const name = (valid && attrs.friendly_name) || fallback.charAt(0).toUpperCase() + fallback.slice(1);
+      return {id, name, entity, photo: valid && attrs.entity_picture};
+    });
     for (const id of Object.keys(shares)) {
-      if (!Object.values(people).includes(id)) select.add(new Option(this.text("Revoca account ", "Revoke account ") + id.slice(-6), id));
+      if (!contacts.some(c => c.id === id)) contacts.push({id, name:t("Account scollegato ", "Unlinked account ") + id.slice(-6)});
     }
-    const list = document.createElement("div");
-    select.onchange = () => {
-      list.replaceChildren();
-      if (!select.value) return;
-      for (const metric of metrics) {
-        const label = document.createElement("label");
-        const box = document.createElement("input");
-        box.type = "checkbox"; box.value = metric;
-        box.checked = shares[select.value]?.includes(metric) || false;
-        label.append(box, this.text(...healthLabels[metric])); list.append(label, document.createElement("br"));
+    for (const c of contacts) {
+      c.display = contacts.some(other => other !== c && other.name === c.name)
+        ? c.name + " · " + c.entity : c.name;
+    }
+    const header = add(dialog, "header");
+    add(header, "h2", t("Famiglia", "Family"));
+    this.button(header, t("Chiudi", "Close"), () => dialog.close());
+    const body = add(dialog, "section");
+    const actions = add(dialog, "div");
+    actions.className = "actions";
+    const render = (message = "") => {
+      body.replaceChildren();
+      actions.replaceChildren();
+      const info = add(body, "p", message || t("Scegli chi può vedere gli ultimi valori. Lo storico resta privato.", "Choose who can see the latest values. History stays private."));
+      info.setAttribute("role", "status");
+      if (!contacts.length) add(body, "p", t("Nessun’altra persona collegata a un account.", "No other people linked to accounts."));
+      for (const c of contacts) {
+        const row = add(body, "button");
+        row.className = "contact";
+        const avatar = add(row, "span", c.name.trim().slice(0,1).toUpperCase());
+        avatar.setAttribute("aria-hidden", "true");
+        if (typeof c.photo === "string" && c.photo.startsWith("/") && new URL(c.photo, location.href).origin === location.origin) {
+          const img = add(avatar, "img");
+          img.alt = "";
+          img.onerror = () => img.remove();
+          img.src = c.photo;
+        }
+        const description = add(row, "div");
+        add(description, "strong", c.display);
+        const active = shares[c.id] || [];
+        const status = add(description, "small", active.length
+          ? t("Attiva · ", "Active · ") + active.map(label).join(", ")
+          : t("Nessuna condivisione", "Not shared"));
+        status.classList.toggle("active", !!active.length);
+        add(row, "b", "›");
+        row.onclick = () => edit(c);
       }
     };
-    dialog.append(title, select, list);
-    const save = async revoke => {
-      if (!select.value || version !== this.version) return;
-      const chosen = revoke ? [] : [...list.querySelectorAll(":checked")].map(b => b.value);
-      if (!confirm(select.selectedOptions[0].text + " • " + (chosen.join(", ") || this.text("Revoca", "Revoke")))) return;
-      await this.api("POST","sharing",{user:select.value,metrics:chosen}); dialog.close();
+    const edit = c => {
+      body.replaceChildren();
+      const active = shares[c.id] || [];
+      this.button(body, t("‹ Persone", "‹ People"), () => render());
+      body.firstChild.focus();
+      add(body, "h3", c.display);
+      add(body, "p", c.entity ? t("Condividi solo l’ultimo valore delle metriche selezionate.", "Share only the latest value of each selected metric.") : active.map(label).join(", "));
+      const list = add(body, "div");
+      const save = async revoke => {
+        if (version !== this.version || !dialog.open) return;
+        const chosen = revoke ? [] : [...list.querySelectorAll(":checked")].map(b => b.value);
+        if (!revoke && !chosen.length) return;
+        const question = revoke ? t("Revocare la condivisione con ", "Stop sharing with ") + c.display + "?"
+          : t("Condividere con ", "Share with ") + c.display + "?\n" + chosen.map(label).join(", ");
+        if (!confirm(question)) return;
+        body.inert = actions.inert = true;
+        try {
+          await this.api("POST","sharing",{user:c.id,metrics:chosen});
+          if (version !== this.version || !dialog.open) return;
+          shares[c.id] = chosen;
+          render(revoke ? t("Condivisione revocata.", "Sharing revoked.") : t("Condivisione aggiornata.", "Sharing updated."));
+          body.querySelector("button")?.focus();
+        } finally {
+          body.inert = actions.inert = false;
+        }
+      };
+      if (c.entity) {
+        for (const metric of metrics) {
+          const item = add(list, "label");
+          const box = add(item, "input");
+          box.type = "checkbox"; box.value = metric;
+          box.checked = active.includes(metric);
+          item.append(label(metric));
+        }
+        this.button(actions,t("Salva","Save"),()=>save(false));
+        actions.firstChild.className = "save";
+        list.onchange = () => { actions.firstChild.disabled = !list.querySelector(":checked"); };
+        list.onchange();
+      }
+      if (active.length) {
+        this.button(actions,t("Revoca","Revoke"),()=>save(true));
+        actions.lastChild.className = "revoke";
+      }
     };
-    this.button(dialog,this.text("Salva","Save"),()=>save(false));
-    this.button(dialog,this.text("Revoca","Revoke"),()=>save(true));
-    this.button(dialog,this.text("Chiudi","Close"),()=>dialog.close());
+    render();
     dialog.onclose = () => dialog.remove();
     this.shadowRoot.append(dialog); dialog.showModal();
   }
@@ -150,6 +224,24 @@ class HealthSyncCard extends HTMLElement {
       nav button{flex:1;background:transparent;margin:0;padding:2px;font-size:13px;border-radius:11px}
       nav button[aria-pressed=true]{background:#74e4ff;color:#061a30;font-weight:bold}
       .metric button{color:var(--accent);width:100%;margin:12px 0 -6px;border-radius:0;background:none;border-top:1px solid #ffffff20;padding:0;text-align:left}
+      dialog.family{width:min(400px,94vw);padding:16px;border-radius:22px;border-color:#345071}
+      .family[open]{display:flex;flex-direction:column;gap:10px}
+      .family header,.family .actions,.family .contact,.family label{display:flex;align-items:center;gap:12px}
+      .family header{justify-content:space-between}
+      .family section{overflow:auto;overscroll-behavior:contain}
+      .family h2,.family button{margin:0}
+      .family h3{margin-top:12px;font-size:18px;overflow-wrap:anywhere;display:block}
+      .family p,.family small{color:#c3d6ec;line-height:1.45;margin:4px 0 12px}
+      .family .contact{width:100%;text-align:left;padding:14px;border-radius:15px;margin-bottom:8px}
+      .contact span{position:relative;display:grid;place-items:center;background:#215277;color:#92edff;font-size:18px;flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden}
+      .contact img{position:absolute;width:100%;height:100%;object-fit:cover;margin:0}
+      .contact div{flex:1;overflow-wrap:anywhere}
+      .contact strong{font-size:16px}.contact small{display:block;font-size:13px;margin:4px 0 0}
+      .contact .active{color:#69efc5}.contact b{font-size:22px}
+      .family label{min-height:44px;border-bottom:1px solid #ffffff1a;cursor:pointer}
+      .family input{width:20px;height:20px;accent-color:#74e4ff}
+      .family .actions:empty{display:none}.actions button{flex:1;font-weight:bold}
+      .actions .save{background:#74e4ff;color:#061a30}.actions .revoke{background:#472638;color:#ffbdca}
       footer{margin-top:14px}dialog input[type=range]{width:100%;margin:18px 0}
       </style><ha-card><h2>Health Sync</h2><p class="error" role="status"></p><nav></nav><div class="grid"></div><details><summary></summary><div class="admin"></div></details></ha-card>`;
     this.shadowRoot.querySelector(".error").textContent = this.error || "";

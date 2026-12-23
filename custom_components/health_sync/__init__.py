@@ -115,7 +115,7 @@ async def ensure_panel(hass):
         try:
             await panel_custom.async_register_panel(
                 hass, path, "health-sync-panel", sidebar_title="Health Sync",
-                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b2",
+                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b3",
                 embed_iframe=False, require_admin=False)
             hass.data[PANEL_KEY] = (path, hass.data[frontend.DATA_PANELS][path])
         except Exception:
@@ -140,7 +140,13 @@ class ProfilesView(HomeAssistantView):
                 continue
             owner = user.id == entry.data.get("owner_id")
             if user.is_admin or owner or entry.data.get("shares", {}).get(user.id):
-                rows.append({"entry_id": entry.entry_id, "title": entry.title,
+                title = entry.title
+                person = entry.data.get("person")
+                if title == "Health Sync" and person and entry.data.get("owner_id"):
+                    state = self.hass.states.get(person)
+                    if state and state.attributes.get("user_id") == entry.data["owner_id"]:
+                        title = state.attributes.get("friendly_name") or state.name
+                rows.append({"entry_id": entry.entry_id, "title": title,
                              "shared": not (owner or user.is_admin)})
         return web.json_response(rows, headers={"Cache-Control": "no-store, private"})
 

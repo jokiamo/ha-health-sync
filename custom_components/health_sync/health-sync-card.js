@@ -1,3 +1,26 @@
+const healthLabels = {
+  steps:["Passi","Steps","walk","#53e1ff"],
+  distance:["Distanza","Distance","map-marker-distance","#62caff"],
+  active_energy:["Calorie attive","Active energy","fire","#ff9c64"],
+  exercise:["Allenamento","Exercise","run","#64e7ae"],
+  heart_rate:["Frequenza cardiaca","Heart rate","heart-pulse","#ff7795"],
+  sleep:["Sonno","Sleep","weather-night","#b59bff"],
+  resting_heart_rate:["Battito a riposo","Resting heart rate","heart-outline","#ff7795"],
+  hrv:["Variabilità cardiaca","HRV","pulse","#ff89b0"],
+  oxygen_saturation:["Saturazione","Oxygen saturation","water-percent","#62caff"],
+  respiratory_rate:["Respirazione","Respiratory rate","lungs","#53e1ff"],
+  resting_energy:["Calorie a riposo","Resting energy","fire","#ffbe70"],
+  weight:["Peso","Weight","scale-bathroom","#64e7ae"],
+  bmi:["Indice massa corporea","BMI","human","#64e7ae"],
+  body_fat:["Massa grassa","Body fat","percent","#64e7ae"],
+  lean_mass:["Massa magra","Lean mass","arm-flex","#64e7ae"],
+  vo2_max:["VO₂ max","VO₂ max","run-fast","#62caff"],
+  body_temperature:["Temperatura","Temperature","thermometer","#ff9c64"],
+  sleep_core:["Sonno leggero","Core sleep","sleep","#b59bff"],
+  sleep_deep:["Sonno profondo","Deep sleep","sleep","#ac95ff"],
+  sleep_rem:["Sonno REM","REM sleep","weather-night","#ceabff"],
+  sleep_awake:["Veglia","Awake","weather-sunny","#ffbe70"]
+};
 class HealthSyncCard extends HTMLElement {
   connectedCallback() {
     clearInterval(this.refreshTimer);
@@ -18,7 +41,7 @@ class HealthSyncCard extends HTMLElement {
     if (!/^[A-Za-z0-9_-]+$/.test(config.entry_id || "")) throw new Error("Health Sync: entry_id required");
     this.version = (this.version || 0) + 1; this.access = {};
     this.shadowRoot?.replaceChildren();
-    this.config = config; this.days = 30; this.rows = []; this.loaded = false;
+    this.config = config; this.days = config.days || 30; this.rows = []; this.loaded = false;
     if (!this.shadowRoot) this.attachShadow({mode: "open"});
   }
   set hass(hass) {
@@ -83,7 +106,7 @@ class HealthSyncCard extends HTMLElement {
         const box = document.createElement("input");
         box.type = "checkbox"; box.value = metric;
         box.checked = shares[select.value]?.includes(metric) || false;
-        label.append(box, metric.replaceAll("_"," ")); list.append(label, document.createElement("br"));
+        label.append(box, this.text(...healthLabels[metric])); list.append(label, document.createElement("br"));
       }
     };
     dialog.append(title, select, list);
@@ -110,42 +133,113 @@ class HealthSyncCard extends HTMLElement {
       :host{display:block}ha-card{padding:20px;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));border-radius:var(--ha-card-border-radius,12px)}
       h2{margin-top:0}button,select{font:inherit;padding:10px;margin:4px;border:1px solid var(--divider-color);border-radius:8px;background:var(--secondary-background-color);color:var(--primary-text-color);cursor:pointer}button:focus-visible{outline:2px solid var(--primary-color)}button:disabled{opacity:.5}
       .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.metric{border:1px solid var(--divider-color);border-radius:10px;padding:12px}.value{font-size:24px}svg{width:100%;height:80px;color:var(--primary-color)}small{color:var(--secondary-text-color)}dialog::backdrop{background:rgba(0,8,24,.82)}dialog{box-sizing:border-box;max-height:85dvh;overflow:auto;max-width:min(400px,94vw);color:#fff;background:#11243e;border:1px solid var(--divider-color);border-radius:12px}dialog img{display:block;margin:12px auto}dialog button,dialog select{background:#203956;color:#fff}summary{cursor:pointer;margin-top:16px}
+      ha-card{display:block;background:#091831;color:#f5f9ff;padding:14px;border:0;border-radius:20px}
+      .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
+      @media(min-width:650px){.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}}
+      .metric{background:linear-gradient(145deg,#193557,#102442);border:1px solid #284463;border-radius:18px;padding:14px;min-width:0;overflow-wrap:anywhere}
+      h2{font-size:22px;letter-spacing:-.6px;margin:0 0 12px}
+      h3{display:flex;align-items:center;font-size:14px;gap:6px;min-height:32px;margin:0 0 6px}
+      ha-icon{color:var(--accent);--mdc-icon-size:21px;flex-shrink:0}
+      .value{font-size:clamp(23px,6.6vw,32px);letter-spacing:-.8px;font-variant-numeric:tabular-nums}
+      small,span,.stats{font-size:12px;color:#b8cce4}small{display:block;margin:4px 0}
+      svg{color:var(--accent);height:auto;touch-action:pan-y;cursor:crosshair;display:block;margin:10px 0}
+      circle{fill:currentColor;stroke:#102442;stroke-width:1}
+      button,select{background:#183452;border:0;color:#e3f3ff;font-size:14px;min-height:42px}
+      nav{display:flex;background:#112745;border-radius:14px;padding:4px;margin-bottom:14px}
+      nav:empty,.error:empty{display:none}
+      nav button{flex:1;background:transparent;margin:0;padding:2px;font-size:13px;border-radius:11px}
+      nav button[aria-pressed=true]{background:#74e4ff;color:#061a30;font-weight:bold}
+      .metric button{color:var(--accent);width:100%;margin:12px 0 -6px;border-radius:0;background:none;border-top:1px solid #ffffff20;padding:0;text-align:left}
+      footer{margin-top:14px}dialog input[type=range]{width:100%;margin:18px 0}
       </style><ha-card><h2>Health Sync</h2><p class="error" role="status"></p><nav></nav><div class="grid"></div><details><summary></summary><div class="admin"></div></details></ha-card>`;
     this.shadowRoot.querySelector(".error").textContent = this.error || "";
     const nav = this.shadowRoot.querySelector("nav");
-    const select = document.createElement("select"); select.setAttribute("aria-label", this.text("Periodo", "Period"));
-    [7,30,90,365].forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = `${n} ${this.text("giorni", "days")}`; o.selected = n === this.days; select.append(o); });
-    select.onchange = () => { this.days = Number(select.value); this.draw(); }; nav.append(select);
-    this.button(nav, this.text("Aggiorna", "Refresh"), () => this.load());
-    if (this.access.owner) this.button(nav, this.text("Famiglia", "Family"), () => this.sharing());
-    if (this.access.admin || this.access.owner) this.button(nav, this.text("Associa dispositivo", "Pair device"), () => this.pairing());
-    const start = new Date(); start.setDate(start.getDate() - this.days + 1);
-    const boundary = `${start.getFullYear()}-${String(start.getMonth()+1).padStart(2,"0")}-${String(start.getDate()).padStart(2,"0")}`;
-    if (this.access.shared) select.remove();
-    this.shadowRoot.querySelector("h2").textContent = this.config.title || "Health Sync";
-    const metrics = [...new Set(this.rows.map(r => r.metric))].sort();
-    for (const metric of metrics) {
-      const rows = this.rows.filter(r => r.metric === metric && (this.access.shared || r.date >= boundary));
-      if (!rows.length) continue;
-      const tile = document.createElement("section"); tile.className = "metric";
-      const title = document.createElement("h3"); title.textContent = metric.replaceAll("_", " ");
-      const last = rows[rows.length-1]; const value = document.createElement("div"); value.className = "value"; value.textContent = new Intl.NumberFormat(this._hass.language, {maximumFractionDigits:2}).format(last.value) + " " + (this.access.units?.[metric] || "");
-      const date = document.createElement("small"); date.textContent = `${last.date} · ${rows.length}/${this.days} ${this.text("giorni", "days")}`;
-      if (this.access.shared) {
-        date.textContent = last.date;
-        tile.append(title, value, date); this.shadowRoot.querySelector(".grid").append(tile); continue;
-      }
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 180 80"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${title.textContent}: ${value.textContent}, ${last.date}`);
-      const low = Math.min(...rows.map(r => r.value)), high = Math.max(...rows.map(r => r.value));
-      const firstDay = Date.parse(rows[0].date), span = Date.parse(last.date)-firstDay || 86400000;
-      const path = document.createElementNS(svg.namespaceURI, "path");
-      path.setAttribute("d", rows.map((r,i) => `${i === 0 || Date.parse(r.date)-Date.parse(rows[i-1].date)>86400000 ? "M" : "L"}${5+(Date.parse(r.date)-firstDay)*170/span},${70-(r.value-low)*60/(high-low||1)}`).join(" "));
-      path.setAttribute("fill", "none"); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "2"); svg.append(path);
-      tile.append(title, value, date, svg); this.shadowRoot.querySelector(".grid").append(tile);
+    const grid = this.shadowRoot.querySelector(".grid");
+    const shared = this.access.shared;
+    const tools = document.createElement("footer");
+    grid.after(tools);
+    if (!this.config.panel) this.button(tools,this.text("Aggiorna","Refresh"),()=>this.load());
+    if (this.access.owner) this.button(tools,this.text("Famiglia","Family"),()=>this.sharing());
+    if (this.access.admin || this.access.owner) this.button(tools,this.text("Associa dispositivo","Pair device"),()=>this.pairing());
+    this.shadowRoot.querySelector("h2").textContent = this.config.panel ?
+      (shared ? this.text("Valori condivisi","Shared values") : this.text("Riepilogo","Overview")) : this.config.title || "Health Sync";
+    if (!shared && !this.error) for (const n of [7,30,90,365]) {
+      this.button(nav,n+this.text(" giorni"," days"),()=>{this.days=n;this.draw()});
+      nav.lastChild.setAttribute("aria-pressed",String(n===this.days));
     }
+    const now = new Date();
+    const end = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+    const day = 86400000;
+    const start = end-(this.days-1)*day;
+    const fmt = new Intl.NumberFormat(this._hass.language,{maximumFractionDigits:2});
+    const date = new Intl.DateTimeFormat(this._hass.language,{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+    for (const [key,[it,en,icon,color]] of Object.entries(healthLabels)) {
+      const rows = this.rows.filter(r=>r.metric===key && (shared || (Date.parse(r.date)>=start && Date.parse(r.date)<=end)));
+      if (!rows.length) continue;
+      const tile = document.createElement("section");
+      tile.className="metric";
+      tile.style.setProperty("--accent",color);
+      const name=this.text(it,en);
+      const unit=key==="steps"?this.text("passi","steps"):this.access.units?.[key]||"";
+      const values=rows.map(r=>r.value);
+      const low=Math.min(...values), high=Math.max(...values);
+      const avg=values.reduce((a,b)=>a+b,0)/rows.length;
+      const render=(box,index)=>{
+        const row=rows[index];
+        box.querySelector(".value").textContent=fmt.format(row.value);
+        box.querySelector("small").textContent=date.format(Date.parse(row.date));
+        box.querySelectorAll("circle").forEach(dot=>dot.remove());
+        if (!shared) {
+          const dot=document.createElementNS("http://www.w3.org/2000/svg","circle");
+          dot.setAttribute("cx",x(row));dot.setAttribute("cy",y(row));dot.setAttribute("r",3);
+          box.querySelector("svg").append(dot);
+        }
+      };
+      const x=r=>5+170*(Date.parse(r.date)-start)/(end-start);
+      const y=r=>high===low?35:61-52*(r.value-low)/(high-low);
+      tile.innerHTML=`<h3><ha-icon icon="mdi:${icon}"></ha-icon>${name}</h3><strong class="value"></strong> <span></span><small></small>`;
+      tile.querySelector("span").textContent=unit;
+      if (!shared) {
+        const path=rows.map((r,i)=>(i && Date.parse(r.date)-Date.parse(rows[i-1].date)===day?"L":"M")+x(r)+" "+y(r)).join(" ");
+        const points=rows.map(r=>"M"+x(r)+" "+y(r)+"h0.01").join(" ");
+        tile.insertAdjacentHTML("beforeend",`<svg viewBox="0 0 180 70" role="img" aria-label="${name}"><path d="M5 10H175 M5 35H175 M5 60H175" stroke="#ffffff22" stroke-dasharray="3 4"/><path d="${path} ${points}" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        <div class="stats">${this.text("Media","Avg")} <b>${fmt.format(avg)}</b> · ${rows.length}/${this.days}</div>`);
+        const bind=box=>{
+          const svg=box.querySelector("svg");
+          const pick=e=>{
+            const rect=svg.getBoundingClientRect();
+            const px=90+(e.clientX-rect.left-rect.width/2)/Math.min(rect.width/180,rect.height/70);
+            const nearest=rows.reduce((a,b)=>Math.abs(x(a)-px)<Math.abs(x(b)-px)?a:b);
+            render(box,rows.indexOf(nearest));
+          };
+          svg.onpointerdown=pick;
+          svg.onpointermove=e=>{if(e.buttons)pick(e)};
+        };
+        bind(tile);
+        this.button(tile,this.text("Dettagli","Details")+" ›",()=>{
+          const dialog=document.createElement("dialog");
+          const detail=tile.cloneNode(true);
+          detail.querySelector("button").remove();
+          detail.querySelector(".stats").textContent+= " · Min "+fmt.format(low)+" · Max "+fmt.format(high);
+          const slider=document.createElement("input");
+          slider.type="range";slider.min=0;slider.max=rows.length-1;slider.value=slider.max;
+          slider.setAttribute("aria-label",name);
+          slider.oninput=()=>render(detail,Number(slider.value));
+          detail.append(slider);
+          render(detail,rows.length-1);
+          dialog.append(detail);
+          this.button(dialog,this.text("Chiudi","Close"),()=>dialog.close());
+          dialog.onclose=()=>dialog.remove();
+          this.shadowRoot.append(dialog);dialog.showModal();
+        });
+      }
+      render(tile,rows.length-1);
+      grid.append(tile);
+    }
+    if (!grid.children.length && !this.error) grid.textContent=this.text("Nessun dato disponibile.","No data available.");
     if (!this.access.admin) {
       this.shadowRoot.querySelector("details").remove();
-      if (this.access.owner) this.button(nav,this.text("Esporta dati","Export data"),()=>this.exportData());
+      if (this.access.owner) this.button(tools,this.text("Esporta dati","Export data"),()=>this.exportData());
       return;
     }
     const admin = this.shadowRoot.querySelector(".admin");
@@ -174,11 +268,13 @@ class HealthSyncPanel extends HTMLElement {
     super();
     this.attachShadow({mode:"open"});
     this.shadowRoot.innerHTML = `<style>
-      :host{display:block;height:100%;overflow:auto;background:var(--primary-background-color);color:var(--primary-text-color)}
-      header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#071e42;color:white}
+      :host{display:block;height:100%;overflow:auto;background:#061329;color:white}
+      header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:6px 12px;background:#071e42;color:white}
       h1{font-size:20px;margin:0;flex:1}button{background:none;color:inherit;border:none;cursor:pointer;width:44px;height:44px}
       main,p{max-width:1120px;margin:16px auto;padding:0 12px}health-sync-card{margin-bottom:20px}
       ha-icon[icon="mdi:heart-pulse"]{color:#47eeff}
+      p:empty{display:none}select{font:inherit;font-weight:600;background:#163657;color:#fff;border:1px solid #335677;border-radius:14px;width:100%;padding:12px;margin-bottom:12px}
+      main{padding:0 6px 48px}header{background:#091831}
     </style><header><button id="menu" aria-label="Menu"><ha-icon icon="mdi:menu"></ha-icon></button>
       <ha-icon icon="mdi:heart-pulse"></ha-icon><h1>Health Sync</h1>
       <button id="refresh"><ha-icon icon="mdi:refresh"></ha-icon></button></header>
@@ -212,7 +308,7 @@ class HealthSyncPanel extends HTMLElement {
     if (changed) {
       this.reset();
       this.refresh();
-    } else for (const card of this.main.children) card.hass = value;
+    } else for (const card of this.main.querySelectorAll("health-sync-card")) card.hass = value;
   }
   async refresh(force=false) {
     if (!this.account || !this.isConnected) return;
@@ -224,16 +320,35 @@ class HealthSyncPanel extends HTMLElement {
       if (serial !== this.serial) return;
       const signature = JSON.stringify(profiles);
       if (!force && signature === this.signature) return;
-      const cards = profiles.map(profile => {
+      const picker = document.createElement("select");
+      picker.setAttribute("aria-label",it?"Persona":"Person");
+      const container = document.createElement("div");
+      const previous = this.main.querySelector("select")?.value;
+      let days = this.main.querySelector("health-sync-card")?.days || 30;
+      for (const [i,profile] of profiles.entries()) {
+        const duplicate = profiles.some(p => p !== profile && p.title === profile.title);
+        const title = profile.title + (duplicate ? " · "+(i+1) : "") +
+          (profile.shared ? (it ? " · Condiviso" : " · Shared") : "");
+        picker.add(new Option(title,profile.entry_id));
+      }
+      if (profiles.some(p=>p.entry_id===previous)) picker.value = previous;
+      const show = () => {
+        days = container.firstChild?.days || days;
+        container.replaceChildren();
+        if (!picker.value) return;
         const card = document.createElement("health-sync-card");
-        card.setConfig({entry_id:profile.entry_id, title:profile.title +
-          (profile.shared ? (it ? " · Condiviso" : " · Shared") : "")});
+        card.setConfig({entry_id:picker.value,panel:true,days});
+        container.append(card);
         card.hass = this.context;
-        return card;
-      });
-      this.main.replaceChildren(...cards);
+      };
+      picker.onchange = show;
+      this.main.replaceChildren();
+      if (profiles.length) {
+        this.main.append(picker,container);
+        show();
+      }
       this.signature = signature;
-      this.message.textContent = cards.length ? "" : (it ? "Nessun profilo disponibile per questo account." : "No profiles available for this account.");
+      this.message.textContent = profiles.length ? "" : (it ? "Nessun profilo disponibile per questo account." : "No profiles available for this account.");
     } catch {
       if (serial !== this.serial) return;
       this.reset();

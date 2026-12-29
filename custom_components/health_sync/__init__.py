@@ -52,7 +52,7 @@ def _track_profile_name(hass, entry):
             entry, title=title, data={**entry.data, "auto_title": title}
         )
         registry = dr.async_get(hass)
-        device = registry.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+        device = next((item for item in dr.async_entries_for_config_entry(registry, entry.entry_id) if (DOMAIN, entry.entry_id) in item.identifiers), None)
         if device:
             registry.async_update_device(device.id, name=title)
 
@@ -149,7 +149,7 @@ async def ensure_panel(hass):
         try:
             await panel_custom.async_register_panel(
                 hass, path, "health-sync-panel", sidebar_title="Health Sync",
-                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b5",
+                sidebar_icon="mdi:heart-pulse", module_url="/health_sync/health-sync-card.js?v=020b6",
                 embed_iframe=False, require_admin=False)
             hass.data[PANEL_KEY] = (path, hass.data[frontend.DATA_PANELS][path])
         except Exception:

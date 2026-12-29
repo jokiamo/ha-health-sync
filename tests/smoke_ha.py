@@ -33,7 +33,13 @@ async def main():
             assert not owner.is_admin and not member.is_admin
             hass.states.async_set("person.owner", "home", {"user_id": owner.id})
             hass.states.async_set("person.member", "home", {"user_id": member.id})
-            flow = await hass.config_entries.flow.async_init('health_sync', context={'source': 'user'}, data={'person': 'person.owner', 'name': 'Synthetic profile', 'external_url': 'https://ha.example.invalid'})
+            hass.config.external_url = 'https://ha.example.invalid'
+            mgr = hass.config_entries.flow
+            form = await mgr.async_init('health_sync', context={'source': 'user'})
+            fields = form['data_schema']({'person': 'person.owner'})
+            assert fields['external_url'] == hass.config.external_url
+            assert 'person' not in form['data_schema']({})
+            flow = await mgr.async_configure(form['flow_id'], {**fields, 'name': 'Synthetic profile'})
             assert flow['type'] == 'create_entry'
             await hass.async_block_till_done()
             entry = hass.config_entries.async_entries('health_sync')[0]

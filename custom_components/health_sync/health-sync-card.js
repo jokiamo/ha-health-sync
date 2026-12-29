@@ -80,6 +80,7 @@ class HealthSyncCard extends HTMLElement {
     const dialog = document.createElement("dialog"); const img = document.createElement("img");
     const p = document.createElement("p"); p.textContent = this.text("Scansiona con Health Sync. Il QR dà accesso in scrittura a questo profilo: non condividerlo.", "Scan with Health Sync. This QR grants write access to this profile: do not share it.");
     img.src = objectURL; img.alt = this.text("QR di associazione privata", "Private pairing QR"); img.style.maxWidth = "100%";
+    if (this.config.title) { const heading = document.createElement("strong"); heading.textContent = this.config.title; dialog.append(heading); }
     dialog.append(p, img); this.button(dialog, this.text("Chiudi", "Close"), () => dialog.close());
     dialog.addEventListener("close", () => { URL.revokeObjectURL(objectURL); dialog.remove(); }, {once: true});
     this.shadowRoot.append(dialog); dialog.showModal();
@@ -249,7 +250,7 @@ class HealthSyncCard extends HTMLElement {
     const grid = this.shadowRoot.querySelector(".grid");
     const shared = this.access.shared;
     const tools = document.createElement("footer");
-    grid.after(tools);
+    grid.before(tools);
     if (!this.config.panel) this.button(tools,this.text("Aggiorna","Refresh"),()=>this.load());
     if (this.access.owner) this.button(tools,this.text("Famiglia","Family"),()=>this.sharing());
     if (this.access.admin || this.access.owner) this.button(tools,this.text("Associa dispositivo","Pair device"),()=>this.pairing());
@@ -429,7 +430,7 @@ class HealthSyncPanel extends HTMLElement {
         container.replaceChildren();
         if (!picker.value) return;
         const card = document.createElement("health-sync-card");
-        card.setConfig({entry_id:picker.value,panel:true,days});
+        card.setConfig({entry_id:picker.value,title:picker.selectedOptions[0].text,panel:true,days});
         container.append(card);
         card.hass = this.context;
       };

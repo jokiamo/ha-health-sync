@@ -28,6 +28,9 @@ class HealthSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         errors = {}
         linked = await people(self.hass)
+        origin = self.hass.config.external_url or ""
+        defaults = {"default": origin.rstrip("/")} if valid_url(origin) else {}
+        labels = {key: f"{self.hass.states.get(key).name} ({key})" for key in sorted(linked)}
         if user_input is not None:
             if not valid_url(user_input["external_url"]):
                 errors["external_url"] = "invalid_url"
@@ -41,6 +44,6 @@ class HealthSyncConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 })
         return self.async_show_form(step_id="user", data_schema=vol.Schema({
             vol.Required("name", default="Health Sync"): str,
-            vol.Required("external_url"): str,
-            **({vol.Optional("person"): vol.In(sorted(linked))} if linked else {}),
+            vol.Required("external_url", **defaults): str,
+            **({vol.Optional("person"): vol.In(labels)} if linked else {}),
         }), errors=errors)

@@ -4,15 +4,17 @@
     "step": {
       "user": {
         "title": "Create a private health profile",
-        "description": "Use a separate profile for each person. Administration and history require an HA administrator. Enter the public HTTPS address of this Home Assistant instance.",
+        "description": "Enter the Home Assistant HTTPS address. The optional person can read history, pair devices and share values. Administrators retain full access. Leave blank for administrators only.",
         "data": {
           "name": "Profile name",
-          "external_url": "Home Assistant HTTPS address"
+          "external_url": "Home Assistant HTTPS address",
+          "person": "Person with HA account"
         }
       }
     },
     "error": {
-      "invalid_url": "Enter an HTTPS origin without a path, credentials or query parameters."
+      "invalid_url": "Enter an HTTPS origin without a path, credentials or query parameters.",
+      "invalid_person": "Select a person with an active account."
     }
   }
 }

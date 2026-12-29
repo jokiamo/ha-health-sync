@@ -26,6 +26,21 @@ class StorageTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.store = storage.Store(self.root/'one.sqlite3')
 
+    def test_resume_after_roundoff(self):
+        sync = str(uuid.uuid4())
+        self.store.ingest(batch(1, 3, sync))
+        p = batch(2, 3, sync)
+        row = dict(date="2026-01-02", value=70.00000000000001, min=70, max=70)
+        p["heart_rate"] = [row]
+        self.assertTrue(self.store.ingest(p)[0]["committed"])
+        self.assertEqual(self.store.latest()["heart_rate"]["value"], 70)
+        self.assertTrue(self.store.ingest(p)[0]["duplicate"])
+        self.assertTrue(self.store.ingest(batch(3, 3, sync))[1])
+        for low, value, high in [(70, 69, 70), (71, 70, 69), (70, 70.001, 70)]:
+            row.update(min=low, value=value, max=high)
+            with self.assertRaises(ValueError):
+                storage.validate(p)
+
     def test_ack_after_commit_survives_reopen(self):
         p = batch(); ack, complete = self.store.ingest(p)
         self.assertTrue(ack['committed']); self.assertTrue(complete)

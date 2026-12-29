@@ -4,15 +4,17 @@
     "step": {
       "user": {
         "title": "Crea un profilo salute privato",
-        "description": "Usa un profilo separato per ogni persona. Amministrazione e storico richiedono un amministratore HA. Inserisci l’indirizzo HTTPS pubblico di questa istanza Home Assistant.",
+        "description": "Inserisci l’indirizzo HTTPS di Home Assistant. La persona facoltativa potrà leggere lo storico, associare dispositivi e condividere valori. Gli amministratori mantengono accesso completo. Senza persona il profilo resta riservato agli amministratori.",
         "data": {
           "name": "Nome profilo",
-          "external_url": "Indirizzo HTTPS Home Assistant"
+          "external_url": "Indirizzo HTTPS Home Assistant",
+          "person": "Persona con account HA"
         }
       }
     },
     "error": {
-      "invalid_url": "Inserisci un indirizzo HTTPS senza percorso, credenziali o parametri."
+      "invalid_url": "Inserisci un indirizzo HTTPS senza percorso, credenziali o parametri.",
+      "invalid_person": "Seleziona una persona con account attivo."
     }
   }
 }

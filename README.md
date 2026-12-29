@@ -1,5 +1,7 @@
 # Health Sync for Home Assistant
 
+[Guida rapida / Quick setup](SUPPORT.md) · [Privacy](PRIVACY.md)
+
 Free, local integration for the Health Sync iOS app. No central health-data cloud.
 License: MIT. **Development preview: not yet a validated stable release.**
 

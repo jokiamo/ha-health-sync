@@ -49,5 +49,32 @@ const assert = require("node:assert/strict");
     assert.deepEqual(await page.evaluate(()=>sent),[{user:"c",metrics:["heart_rate"]},{user:"b",metrics:[]}]);
     await click("Chiudi");
     console.log("PASS Family UI");
+    await page.evaluate(() => {
+      const panel = document.createElement("health-sync-panel");
+      document.body.replaceChildren(panel);
+      window.requests = [];
+      panel.hass = {user:{id:"a"},language:"it",states:{},
+        callApi: async (_,path) => path === "health_sync/profiles"
+          ? [{entry_id:"one", title:"Alfa"}, {entry_id:"two", title:"Beta"}]
+          : {owner:true,records:[]},
+        fetchWithAuth: async path => {
+          requests.push(path);
+          return fetch("/avatar.svg");
+        }
+      };
+    });
+    for (const [id,title] of [["two","Beta"],["one","Alfa"]]) {
+      await page.getByLabel("Persona",{exact:true}).selectOption(id);
+      const pair = page.getByRole("button",{name:"Associa dispositivo"});
+      await pair.waitFor();
+      const bounds = await pair.boundingBox();
+      assert(bounds.y >= 0 && bounds.y + bounds.height < 720);
+      await pair.click();
+      await page.locator("dialog img").evaluate(img=>img.decode());
+      assert.equal(await page.locator("dialog strong").innerText(),title);
+      assert.equal(await page.evaluate(()=>requests.at(-1)), "/api/health_sync/"+id+"/qr");
+      await click("Chiudi");
+    }
+    console.log("PASS mobile profile selection and pairing");
   } finally {await browser.close();}
 })();

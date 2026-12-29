@@ -3,12 +3,12 @@
 [Guida rapida / Quick setup](SUPPORT.md) · [Privacy](PRIVACY.md)
 
 Free, local integration for the Health Sync iOS app. No central health-data cloud.
-License: MIT. **Development preview: not yet a validated stable release.**
+License: MIT. **0.2.0 · Automatic sidebar dashboard and family profiles.**
 
 ## Install / Installazione
 
 Requires Home Assistant 2025.1+ and an externally reachable HTTPS address.
-The minimum version is a compatibility target; real HA OS/Container testing is still pending.
+Tested on Home Assistant Core 2025.1.4. Back up Home Assistant before updating. Keep existing entries to preserve their history.
 
 - HACS: add `https://github.com/jokiamo/ha-health-sync` as a **custom repository**, category Integration, install and restart HA. This is not a listing in HACS's default catalog.
 - Manual: copy `custom_components/health_sync` into your HA `config/custom_components`, then restart.
